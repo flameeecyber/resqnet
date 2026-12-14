@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResQNet — AI Crisis Triage & Resource Matching</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg2: #121a2f;
+      --bg3: #18223d;
+      --card: #141d35;
+      --border: #243055;
+      --text: #e8eefc;
+      --muted: #9fb0d6;
+      --accent: #5b8cff;
+      --accent2: #7c5cff;
+      --good: #2ecc8a;
+      --warn: #ffb347;
+      --bad: #ff6b6b;
+      --critical: #ff4d6d;
+      --radius: 14px;
+      --shadow: 0 8px 30px rgba(0,0,0,0.25);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 10% -10%, #1a2a5a 0%, transparent 60%),
+                  radial-gradient(900px 500px at 100% 0%, #3a1f5c 0%, transparent 55%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 28px 28px 10px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), transparent);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: linear-gradient(135deg, #5b8cff, #b06cff);
+      display: grid; place-items: center; font-size: 26px;
+      box-shadow: 0 8px 24px rgba(91,140,255,0.35);
+    }
+    h1 { margin: 0; font-size: 28px; letter-spacing: 0.2px; }
+    .tagline { color: var(--muted); margin-top: 4px; font-size: 14px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(91,140,255,0.12); color: #b9d0ff;
+      padding: 8px 14px; border-radius: 999px; font-size: 13px;
+      border: 1px solid rgba(91,140,255,0.25);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 4px rgba(46,204,138,0.12); }
+
+    .container { max-width: 1400px; margin: 0 auto; padding: 22px 24px 40px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .stat {
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; }
+    .stat .value { font-size: 30px; font-weight: 700; margin-top: 6px; }
+    .stat .value.critical { color: var(--critical); }
+    .stat .value.good { color: var(--good); }
+    .stat .value.warn { color: var(--warn); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .panel {
+      background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(255,255,255,0.02);
+    }
+    .panel-header h2 { margin: 0; font-size: 16px; font-weight: 650; }
+    .panel-header .sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .panel-body { padding: 18px; }
+
+    label { display: block; font-size: 13px; color: #c9d7f2; margin-bottom: 6px; }
+    input, textarea, select {
+      width: 100%;
+      background: #0f1730;
+      color: var(--text);
+      border: 1px solid #2a3a66;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, textarea:focus, select:focus {
+      border-color: #5b8cff;
+      box-shadow: 0 0 0 3px rgba(91,140,255,0.15);
+    }
+    textarea { min-height: 96px; resize: vertical; font-family: inherit; }
+    .field { margin-bottom: 14px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 16px; border-radius: 10px; border: 1px solid transparent;
+      font-size: 14px; font-weight: 600; cursor: pointer; color: white;
+      background: linear-gradient(135deg, #5b8cff, #6a5cff);
+      box-shadow: 0 6px 18px rgba(91,140,255,0.28);
+      transition: transform .06s ease, filter .15s ease;
+      width: 100%;
+    }
+    .btn:hover { filter: brightness(1.07); }
+    .btn:active { transform: translateY(1px); }
+    .btn.secondary {
+      background: #1a2647; border-color: #30406f; box-shadow: none; color: #d7e4ff; width: auto;
+    }
+    .btn.good { background: linear-gradient(135deg, #1fb87a, #16a085); box-shadow: 0 6px 18px rgba(31,184,122,0.25); width: auto; }
+    .btn.small { padding: 7px 12px; font-size: 12px; }
+
+    .triage-preview {
+      margin-top: 14px;
+      padding: 14px;
+      background: #0e1730;
+      border: 1px solid #2a3a66;
+      border-radius: 10px;
+      display: none;
+    }
+    .triage-preview.show { display: block; }
+    .triage-preview h4 { margin: 0 0 8px 0; font-size: 13px; color: #b9d0ff; }
+    .triage-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+    .triage-kv .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+    .triage-kv .v { font-size: 16px; font-weight: 700; margin-top: 4px; }
+    .signals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .signal {
+      font-size: 11px; padding: 4px 8px; border-radius: 999px;
+      background: rgba(91,140,255,0.12); color: #b9d0ff; border: 1px solid rgba(91,140,255,0.2);
+    }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px 10px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.06); vertical-align: top; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+    td { font-size: 13px; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .badge {
+      display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px;
+      border: 1px solid transparent; white-space: nowrap;
+    }
+    .b-critical { background: rgba(255,77,109,0.15); color: #ff8fa1; border-color: rgba(255,77,109,0.35); }
+    .b-high { background: rgba(255,140,90,0.15); color: #ffb088; border-color: rgba(255,140,90,0.35); }
+    .b-medium { background: rgba(255,179,71,0.15); color: #ffd08a; border-color: rgba(255,179,71,0.35); }
+    .b-low { background: rgba(130,160,200,0.12); color: #b8c9e6; border-color: rgba(130,160,200,0.25); }
+    .b-pending { background: rgba(255,179,71,0.12); color: #ffd08a; border-color: rgba(255,179,71,0.25); }
+    .b-matched { background: rgba(91,140,255,0.15); color: #aecdff; border-color: rgba(91,140,255,0.3); }
+    .b-resolved { background: rgba(46,204,138,0.14); color: #7ee2b8; border-color: rgba(46,204,138,0.3); }
+    .cat {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px;
+      background: rgba(255,255,255,0.05); font-size: 12px; color: #dbe7ff;
+    }
+    .muted { color: var(--muted); }
+    .priority {
+      font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+    .priority-bar {
+      width: 70px; height: 6px; background: #1d2a4a; border-radius: 999px; overflow: hidden; margin-top: 5px;
+    }
+    .priority-bar span { display: block; height: 100%; background: linear-gradient(90deg, #5b8cff, #ff6b9a); border-radius: 999px; }
+    .empty { padding: 28px 10px; text-align: center; color: var(--muted); font-size: 14px; }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .split { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    .section-title { font-size: 13px; color: var(--muted); margin: 0 0 10px 2px; font-weight: 600; }
+    .resource-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+    .resource-card {
+      background: #101936; border: 1px solid #24335e; border-radius: 12px; padding: 14px;
+    }
+    .resource-card h4 { margin: 0 0 4px 0; font-size: 14px; }
+    .resource-card .meta { font-size: 12px; color: var(--muted); line-height: 1.6; }
+    .resource-card .cap { margin-top: 10px; font-size: 12px; color: #cfe0ff; }
+    .cap-bar { height: 6px; background: #1c294a; border-radius: 999px; margin-top: 6px; overflow: hidden; }
+    .cap-bar span { display: block; height: 100%; background: linear-gradient(90deg, #2ecc8a, #5b8cff); }
+    .footer-note {
+      margin-top: 26px; padding: 18px 20px; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; background: rgba(255,255,255,0.02); color: var(--muted); font-size: 13px;
+      display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .footer-note strong { color: #dbe7ff; }
+    @media (max-width: 1100px) {
+      .grid { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    }
+    @media (max-width: 700px) {
+      .stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .row { grid-template-columns: 1fr; }
+      .resource-list { grid-template-columns: 1fr; }
+      .triage-grid { grid-template-columns: 1fr; }
+      header { padding: 20px 16px 10px; }
+      .container { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">⛑️</div>
+      <div>
+        <h1>ResQNet</h1>
+        <div class="tagline">Offline AI-powered crisis triage & resource matching — built in Rust for when it matters most</div>
+      </div>
+    </div>
+    <div class="pill"><span class="dot"></span> Local engine online · No cloud APIs required</div>
+  </header>
+
+  <div class="container">
+    <div class="stats">
+      <div class="stat"><div class="label">Total Requests</div><div class="value" id="stat-total">0</div></div>
+      <div class="stat"><div class="label">Pending</div><div class="value warn" id="stat-pending">0</div></div>
+      <div class="stat"><div class="label">Matched</div><div class="value" id="stat-matched" style="color:#8fb3ff">0</div></div>
+      <div class="stat"><div class="label">Resolved</div><div class="value good" id="stat-resolved">0</div></div>
+      <div class="stat"><div class="label">Critical</div><div class="value critical" id="stat-critical">0</div></div>
+      <div class="stat"><div class="label">Resources Available</div><div class="value" id="stat-capacity">0</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Report a need</h2>
+            <div class="sub">AI triage classifies & prioritizes instantly</div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <form id="request-form">
+            <div class="field">
+              <label for="name">Name / Group</label>
+              <input id="name" placeholder="e.g. Maria, Ward 5 group" required />
+            </div>
+            <div class="field">
+              <label for="contact">Contact (optional)</label>
+              <input id="contact" placeholder="Phone or radio channel" />
+            </div>
+            <div class="field">
+              <label for="description">What is needed? Describe the situation</label>
+              <textarea id="description" placeholder="e.g. Two people trapped under debris, one bleeding heavily..." required></textarea>
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="people">People affected</label>
+                <input id="people" type="number" min="1" value="1" />
+              </div>
+              <div class="field">
+                <label for="location-preset">Location (demo)</label>
+                <select id="location-preset">
+                  <option value="28.6139,77.2090">Central Delhi</option>
+                  <option value="28.6300,77.2200">North District</option>
+                  <option value="28.6000,77.2300">East District</option>
+                  <option value="28.5900,77.1900">South District</option>
+                  <option value="28.6400,77.1800">West District</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="triage-preview" class="triage-preview">
+              <h4>⚡ AI Triage Analysis (live)</h4>
+              <div class="triage-grid">
+                <div class="triage-kv"><div class="k">Category</div><div class="v" id="pv-category">-</div></div>
+                <div class="triage-kv"><div class="k">Urgency</div><div class="v" id="pv-urgency">-</div></div>
+                <div class="triage-kv"><div class="k">Priority</div><div class="v" id="pv-priority">-</div></div>
+              </div>
+              <div class="k" style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">Signals detected</div>
+              <div class="signals" id="pv-signals"></div>
+            </div>
+
+            <div style="height: 10px"></div>
+            <button type="submit" class="btn">Submit request for triage</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Triage queue</h2>
+              <div class="sub">Requests ranked by AI priority score</div>
+            </div>
+            <div class="toolbar">
+              <button class="btn secondary small" id="btn-refresh">Refresh</button>
+              <button class="btn good small" id="btn-match">⚡ Run smart matching</button>
+            </div>
+          </div>
+          <div class="panel-body" style="padding: 0;">
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Priority</th>
+                    <th>Requester</th>
+                    <th>Need</th>
+                    <th>Category</th>
+                    <th>Urgency</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="requests-body">
+                  <tr><td colspan="7" class="empty">No requests yet. Submit one or load the demo.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Available resources</h2>
+              <div class="sub">Local responders & supplies (demo data seeded)</div>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="resource-list" id="resources-list">
+              <div class="empty">Loading resources...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      <div><strong>Why this matters:</strong> In disasters, connectivity fails and coordinators are overwhelmed. ResQNet runs fully offline on a laptop, classifies incoming needs with transparent rule-based AI, and matches them to the nearest available resource — no cloud, no API keys, no fragile dependencies.</div>
+      <div><strong>Stack:</strong> Rust · Axum · Tokio · Explainable AI triage · Haversine geo-matching · Single-binary deploy</div>
+    </div>
+  </div>
+
+  <script>
+    const API = '';
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function badgeUrgency(u) {
+      const m = {critical:'b-critical', high:'b-high', medium:'b-medium', low:'b-low'};
+      return `<span class="badge ${m[u]||'b-low'}">${esc(u)}</span>`;
+    }
+    function badgeStatus(s) {
+      const m = {pending:'b-pending', matched:'b-matched', resolved:'b-resolved'};
+      return `<span class="badge ${m[s]||'b-pending'}">${esc(s)}</span>`;
+    }
+    function catIcon(c) {
+      const m = {medical:'🩺', food:'🍞', shelter:'🏠', rescue:'🚨', logistics:'🚚', other:'📦'};
+      return m[c] || '📦';
+    }
+
+    async function loadStats() {
+      const r = await fetch(API + '/api/stats');
+      const s = await r.json();
+      document.getElementById('stat-total').textContent = s.total_requests;
+      document.getElementById('stat-pending').textContent = s.pending;
+      document.getElementById('stat-matched').textContent = s.matched;
+      document.getElementById('stat-resolved').textContent = s.resolved;
+      document.getElementById('stat-critical').textContent = s.critical;
+      document.getElementById('stat-capacity').textContent = s.total_available_capacity;
+    }
+
+    async function loadRequests() {
+      const r = await fetch(API + '/api/requests');
+      const items = await r.json();
+      const tbody = document.getElementById('requests-body');
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">No requests yet. Submit one using the form.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(req => {
+        const desc = req.description.length > 60 ? req.description.slice(0, 60) + '…' : req.description;
+        const action = req.status === 'resolved'
+          ? '<span class="muted">Done</span>'
+          : `<button class="btn secondary small" onclick="resolveReq('${req.id}')">Resolve</button>`;
+        const matchInfo = req.matched_resource_id ? '<div class="muted" style="font-size:11px;margin-top:4px;">matched to resource</div>' : '';
+        return `<tr>
+          <td>
+            <div class="priority">${Number(req.priority_score).toFixed(1)}</div>
+            <div class="priority-bar"><span style="width:${Math.min(100, req.priority_score)}%"></span></div>
+          </td>
+          <td><strong>${esc(req.name)}</strong><div class="muted" style="font-size:11px;margin-top:3px;">${req.people_count} person(s)</div></td>
+          <td style="max-width:260px;"><div>${esc(desc)}</div>${matchInfo}</td>
+          <td><span class="cat">${catIcon(req.category)} ${esc(req.category)}</span><div class="muted" style="font-size:11px;margin-top:4px;">${Math.round(req.category_confidence*100)}% conf.</div></td>
+          <td>${badgeUrgency(req.urgency)}</td>
+          <td>${badgeStatus(req.status)}</td>
+          <td>${action}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function loadResources() {
+      const r = await fetch(API + '/api/resources');
+      const items = await r.json();
+      const el = document.getElementById('resources-list');
+      if (!items.length) { el.innerHTML = '<div class="empty">No resources.</div>'; return; }
+      el.innerHTML = items.map(res => {
+        const pct = res.capacity > 0 ? (res.available / res.capacity) * 100 : 0;
+        return `<div class="resource-card">
+          <h4>${catIcon(res.kind)} ${esc(res.name)}</h4>
+          <div class="meta">
+            <div><span class="muted">Type:</span> ${esc(res.kind)}</div>
+            <div><span class="muted">Location:</span> ${res.location.lat.toFixed(4)}, ${res.location.lon.toFixed(4)}</div>
+            ${res.contact ? `<div><span class="muted">Contact:</span> ${esc(res.contact)}</div>` : ''}
+            ${res.notes ? `<div><span class="muted">Notes:</span> ${esc(res.notes)}</div>` : ''}
+          </div>
+          <div class="cap">Available: <strong>${res.available}</strong> / ${res.capacity}</div>
+          <div class="cap-bar"><span style="width:${pct}%"></span></div>
+        </div>`;
+      }).join('');
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadStats(), loadRequests(), loadResources()]);
+    }
+
+    async function resolveReq(id) {
+      await fetch(API + '/api/requests/' + id + '/resolve', { method: 'POST' });
+      await refreshAll();
+    }
+    window.resolveReq = resolveReq;
+
+    // Live triage preview
+    let previewTimer = null;
+    document.getElementById('description').addEventListener('input', () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(runPreview, 300);
+    });
+    document.getElementById('people').addEventListener('input', () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(runPreview, 300);
+    });
+
+    async function runPreview() {
+      const description = document.getElementById('description').value.trim();
+      const people = parseInt(document.getElementById('people').value || '1', 10);
+      const box = document.getElementById('triage-preview');
+      if (!description) { box.classList.remove('show'); return; }
+      try {
+        const r = await fetch(API + '/api/triage', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ description, people_count: people })
+        });
+        const a = await r.json();
+        document.getElementById('pv-category').textContent = (catIcon(a.category) + ' ' + a.category).replace('_', ' ');
+        document.getElementById('pv-urgency').innerHTML = badgeUrgency(a.urgency);
+        document.getElementById('pv-priority').textContent = Number(a.priority_score).toFixed(1) + ' / 100';
+        const sigs = (a.signals || []).slice(0, 8);
+        document.getElementById('pv-signals').innerHTML = sigs.length
+          ? sigs.map(s => `<span class="signal">${esc(s)}</span>`).join('')
+          : '<span class="muted" style="font-size:12px;">No strong signals detected yet — add more detail.</span>';
+        box.classList.add('show');
+      } catch (e) { /* ignore preview errors */ }
+    }
+
+    document.getElementById('request-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const loc = document.getElementById('location-preset').value.split(',').map(Number);
+      const payload = {
+        name: document.getElementById('name').value.trim(),
+        contact: document.getElementById('contact').value.trim() || null,
+        description: document.getElementById('description').value.trim(),
+        people_count: parseInt(document.getElementById('people').value || '1', 10),
+        location: { lat: loc[0], lon: loc[1] }
+      };
+      const r = await fetch(API + '/api/requests', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      if (r.ok) {
+        document.getElementById('description').value = '';
+        document.getElementById('name').value = '';
+        document.getElementById('contact').value = '';
+        document.getElementById('people').value = '1';
+        document.getElementById('triage-preview').classList.remove('show');
+        await refreshAll();
+      } else {
+        alert('Failed to submit request');
+      }
+    });
+
+    document.getElementById('btn-refresh').addEventListener('click', refreshAll);
+    document.getElementById('btn-match').addEventListener('click', async () => {
+      const r = await fetch(API + '/api/match', { method: 'POST' });
+      const matches = await r.json();
+      await refreshAll();
+      if (!matches.length) {
+        alert('No new matches made (no pending compatible requests/resources).');
+      } else {
+        const lines = matches.map(m => `• ${m.resource_name} -> request ${m.request_id.slice(0,8)} (${m.distance_km} km, score ${m.score})`).join('\n');
+        alert('Matches made:\n\n' + lines);
+      }
+    });
+
+    // Seed a couple of demo requests on first load if empty
+    async function seedDemoRequestsIfEmpty() {
+      const r = await fetch(API + '/api/requests');
+      const items = await r.json();
+      if (items.length > 0) return;
+      const demos = [
+        { name: 'Asha & family', contact: '555-201', description: 'Family of 6 trapped on rooftop, flood water rising, need rescue boat urgently', people_count: 6, location: {lat:28.628, lon:77.218} },
+        { name: 'Ravi Kumar', contact: '555-202', description: 'Elderly man with chest pain and trouble breathing, needs ambulance', people_count: 1, location: {lat:28.615, lon:77.205} },
+        { name: 'Community kitchen', contact: '555-203', description: '50 people hungry, no food or clean water since yesterday', people_count: 50, location: {lat:28.605, lon:77.225} },
+        { name: 'Mina Devi', contact: '555-204', description: 'Pregnant woman needs transport to hospital for checkup, roads blocked', people_count: 2, location: {lat:28.635, lon:77.195} },
+        { name: 'Shelter request', contact: null, description: 'House collapsed, family needs shelter and blankets for the night', people_count: 4, location: {lat:28.598, lon:77.215} }
+      ];
+      for (const d of demos) {
+        await fetch(API + '/api/requests', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(d)});
+      }
+    }
+
+    (async () => {
+      await seedDemoRequestsIfEmpty();
+      await refreshAll();
+    })();
+  </script>
+</body>
+</html>
