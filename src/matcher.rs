@@ -56,7 +56,7 @@ pub fn score_match(req: &HelpRequest, res: &Resource) -> Option<MatchResult> {
 }
 
 /// Find the best resource for a request.
-pub fn best_match<'a>(req: &HelpRequest, resources: &'a [Resource]) -> Option<MatchResult> {
+pub fn best_match(req: &HelpRequest, resources: &[Resource]) -> Option<MatchResult> {
     resources
         .iter()
         .filter_map(|r| score_match(req, r))
@@ -95,8 +95,13 @@ pub fn match_all(requests: &mut [HelpRequest], resources: &mut [Resource]) -> Ve
                 let needed = requests[idx].people_count.max(1);
                 res.available = res.available.saturating_sub(needed.min(res.available));
             }
+            let now = chrono::Utc::now();
             requests[idx].status = RequestStatus::Matched;
             requests[idx].matched_resource_id = Some(m.resource_id);
+            requests[idx].matched_resource_name = Some(m.resource_name.clone());
+            requests[idx].match_distance_km = Some(m.distance_km);
+            requests[idx].match_reason = Some(m.reason.clone());
+            requests[idx].updated_at = now;
             results.push(m);
         }
     }
@@ -124,8 +129,12 @@ mod tests {
             urgency: UrgencyLevel::High,
             priority_score: priority,
             matched_resource_id: None,
+            matched_resource_name: None,
+            match_distance_km: None,
+            match_reason: None,
             status: RequestStatus::Pending,
             created_at: Utc::now(),
+            updated_at: Utc::now(),
         }
     }
 
@@ -173,5 +182,6 @@ mod tests {
         assert_eq!(results.len(), 1);
         assert_eq!(reqs[0].status, RequestStatus::Matched);
         assert!(ress[0].available < 5);
+        assert!(reqs[0].matched_resource_name.is_some());
     }
 }

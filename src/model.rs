@@ -14,17 +14,6 @@ pub enum Category {
 }
 
 impl Category {
-    pub fn all() -> Vec<Category> {
-        vec![
-            Category::Medical,
-            Category::Food,
-            Category::Shelter,
-            Category::Rescue,
-            Category::Logistics,
-            Category::Other,
-        ]
-    }
-
     pub fn as_str(&self) -> &'static str {
         match self {
             Category::Medical => "medical",
@@ -71,8 +60,12 @@ pub struct HelpRequest {
     pub urgency: UrgencyLevel,
     pub priority_score: f64,
     pub matched_resource_id: Option<Uuid>,
+    pub matched_resource_name: Option<String>,
+    pub match_distance_km: Option<f64>,
+    pub match_reason: Option<String>,
     pub status: RequestStatus,
     pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -131,6 +124,7 @@ pub struct TriageAnalysis {
     pub confidence: f64,
     pub urgency: UrgencyLevel,
     pub priority_score: f64,
+    pub recommended_action: String,
     pub signals: Vec<String>,
 }
 
@@ -144,6 +138,7 @@ pub struct DashboardStats {
     pub high: usize,
     pub total_resources: usize,
     pub total_available_capacity: u32,
+    pub people_pending: u32,
     pub by_category: Vec<CategoryCount>,
 }
 
@@ -151,4 +146,12 @@ pub struct DashboardStats {
 pub struct CategoryCount {
     pub category: String,
     pub count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub version: u32,
+    pub saved_at: DateTime<Utc>,
+    pub requests: Vec<HelpRequest>,
+    pub resources: Vec<Resource>,
 }

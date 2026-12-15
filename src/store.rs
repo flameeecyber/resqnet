@@ -1,29 +1,39 @@
-use crate::model::{CategoryCount, DashboardStats, HelpRequest, RequestStatus, Resource};
+use crate::model::{CategoryCount, DashboardStats, HelpRequest, RequestStatus, Resource, Snapshot};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct AppState {
     pub inner: Arc<RwLock<Inner>>,
+    pub snapshot_path: Option<PathBuf>,
 }
 
-#[derive(Default)]
 pub struct Inner {
     pub requests: Vec<HelpRequest>,
     pub resources: Vec<Resource>,
 }
 
+impl Default for Inner {
+    fn default() -> Self {
+        Self { requests: Vec::new(), resources: Vec::new() }
+    }
+}
+
 impl AppState {
-    pub fn new() -> Self {
+    pub fn new(snapshot_path: Option<PathBuf>) -> Self {
         Self {
             inner: Arc::new(RwLock::new(Inner::default())),
+            snapshot_path,
         }
     }
 
     pub async fn add_request(&self, req: HelpRequest) -> HelpRequest {
         let mut g = self.inner.write().await;
         g.requests.push(req.clone());
+        drop(g);
+        self.persist().await;
         req
     }
 
@@ -43,12 +53,18 @@ impl AppState {
         let mut g = self.inner.write().await;
         let req = g.requests.iter_mut().find(|r| r.id == id)?;
         req.status = RequestStatus::Resolved;
-        Some(req.clone())
+        req.updated_at = chrono::Utc::now();
+        let out = req.clone();
+        drop(g);
+        self.persist().await;
+        Some(out)
     }
 
     pub async fn add_resource(&self, res: Resource) -> Resource {
         let mut g = self.inner.write().await;
         g.resources.push(res.clone());
+        drop(g);
+        self.persist().await;
         res
     }
 
@@ -67,6 +83,7 @@ impl AppState {
         let high = g.requests.iter().filter(|r| matches!(r.urgency, crate::model::UrgencyLevel::High)).count();
         let total_resources = g.resources.len();
         let total_available_capacity = g.resources.iter().map(|r| r.available).sum();
+        let people_pending = g.requests.iter().filter(|r| r.status != RequestStatus::Resolved).map(|r| r.people_count).sum();
 
         let mut map: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
         for r in &g.requests {
@@ -86,6 +103,7 @@ impl AppState {
             high,
             total_resources,
             total_available_capacity,
+            people_pending,
             by_category,
         }
     }
@@ -93,18 +111,20 @@ impl AppState {
     /// Run matching on all pending requests. Mutates state in place.
     pub async fn run_matching(&self) -> Vec<crate::model::MatchResult> {
         let mut g = self.inner.write().await;
-        // We need to operate on slices; extract then put back.
         let mut requests = std::mem::take(&mut g.requests);
         let mut resources = std::mem::take(&mut g.resources);
         let results = crate::matcher::match_all(&mut requests, &mut resources);
         g.requests = requests;
         g.resources = resources;
+        drop(g);
+        if !results.is_empty() {
+            self.persist().await;
+        }
         results
     }
 
     pub async fn seed_demo(&self) {
         use crate::model::{Category, GeoPoint, Resource};
-        use uuid::Uuid;
         let demo_resources = vec![
             Resource { id: Uuid::new_v4(), name: "City General Hospital".into(), kind: Category::Medical, location: GeoPoint { lat: 28.6139, lon: 77.2090 }, capacity: 50, available: 20, contact: Some("+1-555-0101".into()), notes: Some("ER + trauma center".into()) },
             Resource { id: Uuid::new_v4(), name: "Red Cross Relief Unit".into(), kind: Category::Food, location: GeoPoint { lat: 28.6200, lon: 77.2100 }, capacity: 200, available: 120, contact: Some("+1-555-0102".into()), notes: Some("Meals & water kits".into()) },
@@ -114,8 +134,36 @@ impl AppState {
             Resource { id: Uuid::new_v4(), name: "Mobile Medical Van".into(), kind: Category::Medical, location: GeoPoint { lat: 28.6400, lon: 77.2000 }, capacity: 15, available: 15, contact: Some("+1-555-0106".into()), notes: Some("On-site first aid".into()) },
         ];
         let mut g = self.inner.write().await;
-        if g.resources.is_empty() {
+        if g.resources.is_empty() && g.requests.is_empty() {
             g.resources.extend(demo_resources);
+        }
+    }
+
+    pub async fn load_snapshot(&self) -> std::io::Result<bool> {
+        let Some(path) = &self.snapshot_path else { return Ok(false); };
+        if !path.exists() { return Ok(false); }
+        let data = tokio::fs::read(path).await?;
+        let snap: Snapshot = serde_json::from_slice(&data).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let mut g = self.inner.write().await;
+        g.requests = snap.requests;
+        g.resources = snap.resources;
+        Ok(true)
+    }
+
+    pub async fn persist(&self) {
+        let Some(path) = &self.snapshot_path else { return; };
+        let g = self.inner.read().await;
+        let snap = Snapshot {
+            version: 1,
+            saved_at: chrono::Utc::now(),
+            requests: g.requests.clone(),
+            resources: g.resources.clone(),
+        };
+        if let Some(parent) = path.parent() {
+            let _ = tokio::fs::create_dir_all(parent).await;
+        }
+        if let Ok(data) = serde_json::to_vec_pretty(&snap) {
+            let _ = tokio::fs::write(path, data).await;
         }
     }
 }

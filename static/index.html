@@ -63,7 +63,7 @@
 
     .stats {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 14px;
       margin-bottom: 22px;
     }
@@ -240,6 +240,7 @@
       <div class="stat"><div class="label">Resolved</div><div class="value good" id="stat-resolved">0</div></div>
       <div class="stat"><div class="label">Critical</div><div class="value critical" id="stat-critical">0</div></div>
       <div class="stat"><div class="label">Resources Available</div><div class="value" id="stat-capacity">0</div></div>
+      <div class="stat"><div class="label">People Awaiting Help</div><div class="value warn" id="stat-people">0</div></div>
     </div>
 
     <div class="grid">
@@ -288,7 +289,9 @@
                 <div class="triage-kv"><div class="k">Urgency</div><div class="v" id="pv-urgency">-</div></div>
                 <div class="triage-kv"><div class="k">Priority</div><div class="v" id="pv-priority">-</div></div>
               </div>
-              <div class="k" style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">Signals detected</div>
+              <div class="k" style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:6px;">Recommended action</div>
+              <div id="pv-action" style="margin-top:6px;font-size:13px;color:#dbe7ff;line-height:1.5;"></div>
+              <div class="k" style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:10px;">Signals detected (explainable AI)</div>
               <div class="signals" id="pv-signals"></div>
             </div>
 
@@ -307,6 +310,7 @@
             </div>
             <div class="toolbar">
               <button class="btn secondary small" id="btn-refresh">Refresh</button>
+              <button class="btn secondary small" id="btn-export">Export JSON</button>
               <button class="btn good small" id="btn-match">⚡ Run smart matching</button>
             </div>
           </div>
@@ -383,6 +387,7 @@
       document.getElementById('stat-resolved').textContent = s.resolved;
       document.getElementById('stat-critical').textContent = s.critical;
       document.getElementById('stat-capacity').textContent = s.total_available_capacity;
+      document.getElementById('stat-people').textContent = s.people_pending ?? 0;
     }
 
     async function loadRequests() {
@@ -398,14 +403,16 @@
         const action = req.status === 'resolved'
           ? '<span class="muted">Done</span>'
           : `<button class="btn secondary small" onclick="resolveReq('${req.id}')">Resolve</button>`;
-        const matchInfo = req.matched_resource_id ? '<div class="muted" style="font-size:11px;margin-top:4px;">matched to resource</div>' : '';
+        const matchInfo = req.matched_resource_name
+          ? `<div class="muted" style="font-size:11px;margin-top:4px;">→ ${esc(req.matched_resource_name)}${req.match_distance_km!=null?` (${Number(req.match_distance_km).toFixed(2)} km)`:''}</div>`
+          : (req.matched_resource_id ? '<div class="muted" style="font-size:11px;margin-top:4px;">matched to resource</div>' : '');
         return `<tr>
           <td>
             <div class="priority">${Number(req.priority_score).toFixed(1)}</div>
             <div class="priority-bar"><span style="width:${Math.min(100, req.priority_score)}%"></span></div>
           </td>
           <td><strong>${esc(req.name)}</strong><div class="muted" style="font-size:11px;margin-top:3px;">${req.people_count} person(s)</div></td>
-          <td style="max-width:260px;"><div>${esc(desc)}</div>${matchInfo}</td>
+          <td style="max-width:280px;"><div>${esc(desc)}</div>${matchInfo}</td>
           <td><span class="cat">${catIcon(req.category)} ${esc(req.category)}</span><div class="muted" style="font-size:11px;margin-top:4px;">${Math.round(req.category_confidence*100)}% conf.</div></td>
           <td>${badgeUrgency(req.urgency)}</td>
           <td>${badgeStatus(req.status)}</td>
@@ -471,6 +478,7 @@
         document.getElementById('pv-category').textContent = (catIcon(a.category) + ' ' + a.category).replace('_', ' ');
         document.getElementById('pv-urgency').innerHTML = badgeUrgency(a.urgency);
         document.getElementById('pv-priority').textContent = Number(a.priority_score).toFixed(1) + ' / 100';
+        document.getElementById('pv-action').textContent = a.recommended_action || '';
         const sigs = (a.signals || []).slice(0, 8);
         document.getElementById('pv-signals').innerHTML = sigs.length
           ? sigs.map(s => `<span class="signal">${esc(s)}</span>`).join('')
@@ -507,6 +515,16 @@
     });
 
     document.getElementById('btn-refresh').addEventListener('click', refreshAll);
+    document.getElementById('btn-export').addEventListener('click', async () => {
+      const r = await fetch(API + '/api/export');
+      const data = await r.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'resqnet-snapshot.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
     document.getElementById('btn-match').addEventListener('click', async () => {
       const r = await fetch(API + '/api/match', { method: 'POST' });
       const matches = await r.json();
@@ -519,21 +537,12 @@
       }
     });
 
-    // Seed a couple of demo requests on first load if empty
+    // Seed demo requests on first load if empty (server-side endpoint)
     async function seedDemoRequestsIfEmpty() {
       const r = await fetch(API + '/api/requests');
       const items = await r.json();
       if (items.length > 0) return;
-      const demos = [
-        { name: 'Asha & family', contact: '555-201', description: 'Family of 6 trapped on rooftop, flood water rising, need rescue boat urgently', people_count: 6, location: {lat:28.628, lon:77.218} },
-        { name: 'Ravi Kumar', contact: '555-202', description: 'Elderly man with chest pain and trouble breathing, needs ambulance', people_count: 1, location: {lat:28.615, lon:77.205} },
-        { name: 'Community kitchen', contact: '555-203', description: '50 people hungry, no food or clean water since yesterday', people_count: 50, location: {lat:28.605, lon:77.225} },
-        { name: 'Mina Devi', contact: '555-204', description: 'Pregnant woman needs transport to hospital for checkup, roads blocked', people_count: 2, location: {lat:28.635, lon:77.195} },
-        { name: 'Shelter request', contact: null, description: 'House collapsed, family needs shelter and blankets for the night', people_count: 4, location: {lat:28.598, lon:77.215} }
-      ];
-      for (const d of demos) {
-        await fetch(API + '/api/requests', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(d)});
-      }
+      await fetch(API + '/api/demo/seed', { method: 'POST' });
     }
 
     (async () => {

@@ -57,13 +57,31 @@ pub fn analyze(description: &str, people_count: u32) -> TriageAnalysis {
     }
 
     let priority_score = priority.min(100.0);
+    let recommended_action = recommend(&category, &urgency).to_string();
 
     TriageAnalysis {
         category,
         confidence: (confidence * 100.0).round() / 100.0,
         urgency,
         priority_score: (priority_score * 10.0).round() / 10.0,
+        recommended_action,
         signals,
+    }
+}
+
+fn recommend(category: &Category, urgency: &UrgencyLevel) -> &'static str {
+    match (category, urgency) {
+        (Category::Medical, UrgencyLevel::Critical) => "Dispatch nearest medical team/ambulance immediately. Prepare for life-threatening condition.",
+        (Category::Medical, _) => "Assign nearest medical resource and confirm transport/medication availability.",
+        (Category::Rescue, UrgencyLevel::Critical) => "Dispatch rescue team immediately. Prioritize life-safety extraction.",
+        (Category::Rescue, _) => "Assign rescue team and confirm access route/equipment.",
+        (Category::Food, UrgencyLevel::High) | (Category::Food, UrgencyLevel::Critical) => "Prioritize water/food delivery; include infant/medical dietary needs if reported.",
+        (Category::Food, _) => "Schedule food/water supply delivery to the reported location.",
+        (Category::Shelter, UrgencyLevel::High) | (Category::Shelter, UrgencyLevel::Critical) => "Allocate emergency shelter/bedding now; prioritize vulnerable people.",
+        (Category::Shelter, _) => "Assign shelter capacity and share check-in instructions.",
+        (Category::Logistics, _) => "Assign transport/logistics support and confirm pickup window.",
+        (Category::Other, UrgencyLevel::Critical) | (Category::Other, UrgencyLevel::High) => "Escalate to coordinator for rapid manual triage and dispatch.",
+        (Category::Other, _) => "Queue for coordinator review and gather more details.",
     }
 }
 
@@ -188,6 +206,7 @@ mod tests {
         assert_eq!(a.category, Category::Medical);
         assert!(matches!(a.urgency, UrgencyLevel::Critical));
         assert!(a.priority_score > 70.0);
+        assert!(!a.recommended_action.is_empty());
     }
 
     #[test]
